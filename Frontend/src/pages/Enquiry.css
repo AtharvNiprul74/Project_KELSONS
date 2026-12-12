@@ -1,0 +1,27 @@
+.enquiry-card {
+  background: #fff;
+  border-radius: var(--radius);
+  padding: 32px;
+  box-shadow: 0 14px 40px rgba(15, 31, 61, .1);
+}
+.enquiry-card .form-label { font-weight: 500; color: var(--navy); font-size: .9rem; }
+.enquiry-card .form-control,
+.enquiry-card .form-select {
+  border-radius: 10px; padding: 11px 14px; border: 1px solid #d5dbe6;
+}
+.enquiry-card .form-control:focus,
+.enquiry-card .form-select:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242, 107, 33, .15);
+}
+.enquiry-card .btn-brand:disabled { opacity: .7; cursor: not-allowed; }
+
+/* honeypot hidden off-screen */
+.hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
+.enquiry-success { text-align: center; padding: 30px 10px; }
+.enquiry-success .tick {
+  width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 16px;
+  background: #e8f7ee; color: #1f9d55; font-size: 1.8rem;
+  display: flex; align-items: center; justify-content: center;
+}
+.enquiry-success p { color: var(--muted); margin-bottom: 20px; }
