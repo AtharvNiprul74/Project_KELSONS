@@ -245,12 +245,3 @@ curl -i -H "Origin: http://localhost:5173" http://localhost:5000/api/health
 ```
 
 The response should include `Access-Control-Allow-Origin: http://localhost:5173`.
-
----
-
-## Security notes
-
-- Never commit `.env` files. Both are listed in `.gitignore`.
-- Mail credentials and the database password exist only on the backend. The browser never sees them.
-- All database queries use parameters (`?`), and the enquiry email escapes HTML, so visitor input cannot inject SQL or markup.
-- The old EmailJS service is no longer used. Delete or disable it in the EmailJS dashboard.
