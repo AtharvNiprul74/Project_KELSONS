@@ -1,15 +1,46 @@
+import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import products from '../data/products'
+import api from '../api/client'
 import ProductImage from '../Components/ProductImage'
 
 function ProductDetail() {
   const { id } = useParams()
-  const product = products.find((p) => p.id === id)
+  // result is tagged with the id it belongs to, so a stale result is never shown
+  const [result, setResult] = useState({ id: null, product: null, error: false })
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .get('/products/' + id)
+      .then((res) => {
+        if (!cancelled) setResult({ id, product: res.data, error: false })
+      })
+      .catch((err) => {
+        // 404 = product not found, anything else = server problem
+        const notFound = err.response && err.response.status === 404
+        if (!notFound) console.error('Could not load product:', err)
+        if (!cancelled) setResult({ id, product: null, error: !notFound })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
+  const loading = result.id !== id
+  const product = loading ? null : result.product
+
+  if (loading) {
+    return (
+      <div className="container py-5 text-center">
+        <p>Loading...</p>
+      </div>
+    )
+  }
 
   if (!product) {
     return (
       <div className="container py-5 text-center">
-        <h3>Product not found</h3>
+        <h3>{result.error ? 'Could not load product' : 'Product not found'}</h3>
         <Link to="/" className="btn-brand mt-3">Back to Home</Link>
       </div>
     )

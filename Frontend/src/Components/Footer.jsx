@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom'
 import company from '../data/company'
-import products from '../data/products'
+import { useProducts } from '../context/ProductsProvider'
 import { logo } from '../data/images'
 
 function Footer() {
+  const { products } = useProducts()
   return (
     <footer className="site-footer">
       <div className="container py-5">

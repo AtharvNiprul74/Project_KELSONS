@@ -1,14 +1,12 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import axios from 'axios'
-import products from '../data/products'
+import api from '../api/client'
+import { useProducts } from '../context/ProductsProvider'
 import company from '../data/company'
-import emailjsConfig from '../config/emailjs'
 import './Enquiry.css'
 
-const EMAILJS_URL = 'https://api.emailjs.com/api/v1.0/email/send'
-
 function Enquiry() {
+  const { products } = useProducts()
   const [searchParams] = useSearchParams()
   const productFromUrl = searchParams.get('product') || ''
 
@@ -22,6 +20,7 @@ function Enquiry() {
     website: '',
   })
   const [status, setStatus] = useState('idle') // idle | sending | success | error
+  const [errorMessage, setErrorMessage] = useState('')
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value })
@@ -29,35 +28,22 @@ function Enquiry() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-
-    if (form.website) {
-      setStatus('success')
-      return
-    }
-
     setStatus('sending')
-
-    const selected = products.find((p) => p.id === form.product)
-    const productName = selected ? selected.title : 'General Enquiry'
+    setErrorMessage('')
 
     try {
-      await axios.post(EMAILJS_URL, {
-        service_id: emailjsConfig.SERVICE_ID,
-        template_id: emailjsConfig.TEMPLATE_ID,
-        user_id: emailjsConfig.PUBLIC_KEY,
-        template_params: {
-          from_name: form.name,
-          from_email: form.email,
-          phone: form.phone,
-          company: form.company || 'Not given',
-          product: productName,
-          message: form.message,
-        },
-      })
+      await api.post('/enquiries', form)
       setStatus('success')
       setForm({ name: '', phone: '', email: '', company: '', product: '', message: '', website: '' })
     } catch (error) {
-      console.error('EmailJS error:', error)
+      console.error('Enquiry error:', error)
+      // 400 (bad input) and 429 (too many tries) carry a readable message from the server
+      const serverMessage = error.response && error.response.data && error.response.data.message
+      setErrorMessage(
+        serverMessage && error.response.status < 500
+          ? serverMessage
+          : 'Sorry, the message could not be sent. Please try again, or call us on ' + company.phone + '.'
+      )
       setStatus('error')
     }
   }
@@ -147,9 +133,7 @@ function Enquiry() {
 
                     <div className="col-12">
                       {status === 'error' && (
-                        <div className="alert alert-danger">
-                          Sorry, the message could not be sent. Please try again, or call us on {company.phone}.
-                        </div>
+                        <div className="alert alert-danger">{errorMessage}</div>
                       )}
                       <button type="submit" className="btn-brand" disabled={status === 'sending'}>
                         {status === 'sending' ? 'Sending...' : 'Send Enquiry'}

@@ -4,9 +4,12 @@ import { BrowserRouter } from 'react-router-dom'
 import 'bootstrap/dist/css/bootstrap.min.css'
 import './index.css'
 import App from './App.jsx'
+import ProductsProvider from './context/ProductsProvider'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <BrowserRouter>
-    <App />
+    <ProductsProvider>
+      <App />
+    </ProductsProvider>
   </BrowserRouter>
 )

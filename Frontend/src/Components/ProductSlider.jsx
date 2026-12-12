@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import ProductCard from './ProductCard'
-import products from '../data/products'
+import { useProducts } from '../context/ProductsProvider'
 
-// One product per slide, centered. Arrows + dots, only useState.
 function ProductSlider() {
+  const { products, loading, error } = useProducts()
   const [index, setIndex] = useState(0)
   const last = products.length - 1
+
+  if (loading) return <p>Loading products...</p>
+  if (error) return <p>Sorry, products could not be loaded. Please try again later.</p>
+  if (products.length === 0) return <p>No products available.</p>
 
   const prev = () => setIndex(index === 0 ? last : index - 1)
   const next = () => setIndex(index === last ? 0 : index + 1)

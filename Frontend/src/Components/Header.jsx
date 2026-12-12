@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import company from '../data/company'
-import products from '../data/products'
+import { useProducts } from '../context/ProductsProvider'
 import { logo } from '../data/images'
 
 function Header() {
+  const { products } = useProducts()
   const [menuOpen, setMenuOpen] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
 
