@@ -1,7 +1,7 @@
 function ProductImage({ src, alt, className }) {
   return (
     <img
-      src={src}
+      src={src || '/placeholder.svg'}
       alt={alt}
       className={className}
       onError={(e) => {

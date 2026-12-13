@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Routes, Route, Link, Navigate, useParams } from 'react-router-dom'
+import { Routes, Route, Link, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from '../context/AuthProvider'
 import adminApi from '../api/adminClient'
 import Login from './Login'
 import ProductList from './ProductList'
+import AddProduct from './AddProduct'
+import EnquiryList from './EnquiryList'
+import EnquiryDetail from './EnquiryDetail'
 
 function Centered({ children }) {
   return (
@@ -18,7 +21,11 @@ function Dashboard() {
   return (
     <div className="bg-light" style={{ minHeight: '100vh' }}>
       <nav className="navbar navbar-dark bg-dark px-3">
-        <Link className="navbar-brand" to="/admin">Kelsons Admin</Link>
+        <div className="d-flex align-items-center gap-3">
+          <Link className="navbar-brand" to="/admin">Kelsons Admin</Link>
+          <Link className="text-white text-decoration-none" to="/admin">Products</Link>
+          <Link className="text-white text-decoration-none" to="/admin/enquiries">Enquiries</Link>
+        </div>
         <div className="d-flex align-items-center gap-3">
           <Link to="/" target="_blank" className="btn btn-sm btn-outline-light">View site</Link>
           <span className="text-white-50 small d-none d-md-inline">{user.email}</span>
@@ -28,6 +35,9 @@ function Dashboard() {
       <div className="container py-4">
         <Routes>
           <Route index element={<ProductList />} />
+          <Route path="products/new" element={<AddProduct />} />
+          <Route path="enquiries" element={<EnquiryList />} />
+          <Route path="enquiries/:id" element={<EnquiryDetail />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </div>

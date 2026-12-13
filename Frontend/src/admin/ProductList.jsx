@@ -36,10 +36,25 @@ function ProductList() {
     }
   }
 
+  const removeProduct = async (p) => {
+    const ok = window.confirm('Delete "' + p.title + '"?\n\nThis removes it from the website and cannot be undone.')
+    if (!ok) return
+    setProblem('')
+    setMessage('')
+    try {
+      await adminApi.delete('/products/' + p.id)
+      setMessage('"' + p.title + '" deleted.')
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      setProblem(errorText(err))
+    }
+  }
+
   return (
     <>
       <div className="d-flex justify-content-between align-items-center mb-3">
         <h3 className="mb-0">Products</h3>
+        <Link to="/admin/products/new" className="btn btn-dark">+ Add product</Link>
       </div>
 
       {message && (
@@ -64,6 +79,7 @@ function ProductList() {
                   <th>ID</th>
                   <th className="text-center">Order</th>
                   <th className="text-center">Visible</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -93,6 +109,11 @@ function ProductList() {
                           aria-label={`Show ${p.title} on website`}
                         />
                       </div>
+                    </td>
+                    <td className="text-end">
+                      <button className="btn btn-sm btn-outline-danger" onClick={() => removeProduct(p)}>
+                        Delete
+                      </button>
                     </td>
                   </tr>
                 ))}
