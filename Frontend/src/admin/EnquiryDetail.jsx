@@ -2,6 +2,22 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import adminApi, { errorText } from '../api/adminClient'
 
+function initials(name) {
+  return (name || '?')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase()
+}
+
+function statusPill(status) {
+  if (status === 'contacted') return <span className="admin-pill pill-replied">Replied</span>
+  if (status === 'closed') return <span className="admin-pill pill-closed">Closed</span>
+  return <span className="admin-pill pill-new">New</span>
+}
+
 function EnquiryDetail() {
   const { id } = useParams()
 
@@ -57,62 +73,97 @@ function EnquiryDetail() {
     return (
       <>
         <div className="alert alert-danger">{loadError}</div>
-        <Link to="/admin/enquiries" className="btn btn-outline-dark">Back to enquiries</Link>
+        <Link to="/admin/enquiries" className="admin-btn-outline">Back to enquiries</Link>
       </>
     )
   }
 
   return (
     <>
-      <div className="d-flex justify-content-between align-items-center mb-3">
-        <h3 className="mb-0">Enquiry from {enquiry.name}</h3>
-        <Link to="/admin/enquiries" className="btn btn-outline-dark">Back</Link>
-      </div>
-
-      <div className="card shadow-sm mb-4">
-        <div className="card-body">
-          <p className="mb-1"><b>Date:</b> {new Date(enquiry.created_at).toLocaleString()}</p>
-          <p className="mb-1"><b>Product:</b> {enquiry.product_title}</p>
-          <p className="mb-1"><b>Email:</b> {enquiry.email}</p>
-          <p className="mb-1"><b>Phone:</b> {enquiry.phone}</p>
-          <p className="mb-3"><b>Company:</b> {enquiry.company || '-'}</p>
-          <p className="mb-1"><b>Message:</b></p>
-          <p style={{ whiteSpace: 'pre-wrap' }}>{enquiry.message}</p>
+      <div className="admin-page-head">
+        <div>
+          <Link to="/admin/enquiries" className="admin-back">&larr; All enquiries</Link>
+          <h3 className="mt-2">Enquiry from {enquiry.name}</h3>
         </div>
+        <div>{statusPill(enquiry.status)}</div>
       </div>
 
-      {enquiry.replies.length > 0 && (
-        <div className="card shadow-sm mb-4">
-          <div className="card-header fw-semibold">Replies already sent</div>
-          <ul className="list-group list-group-flush">
-            {enquiry.replies.map((item) => (
-              <li className="list-group-item" key={item.id}>
-                <div className="text-muted small mb-1">{new Date(item.created_at).toLocaleString()}</div>
-                <div style={{ whiteSpace: 'pre-wrap' }}>{item.message}</div>
+      <div className="row g-4">
+        {/* Left: who sent it */}
+        <div className="col-lg-4">
+          <div className="admin-card p-4">
+            <div className="admin-avatar big">{initials(enquiry.name)}</div>
+            <h5 className="fw-bold mb-1">{enquiry.name}</h5>
+            <p className="admin-meta mb-4">{new Date(enquiry.created_at).toLocaleString()}</p>
+
+            <ul className="admin-info">
+              <li>
+                <span className="admin-info-label">Product</span>
+                <span className="admin-info-value">{enquiry.product_title || 'General enquiry'}</span>
               </li>
-            ))}
-          </ul>
+              <li>
+                <span className="admin-info-label">Email</span>
+                <span className="admin-info-value">
+                  <a href={'mailto:' + enquiry.email}>{enquiry.email}</a>
+                </span>
+              </li>
+              <li>
+                <span className="admin-info-label">Phone</span>
+                <span className="admin-info-value">
+                  <a href={'tel:' + String(enquiry.phone).replace(/\s+/g, '')}>{enquiry.phone}</a>
+                </span>
+              </li>
+              <li>
+                <span className="admin-info-label">Company</span>
+                <span className="admin-info-value">{enquiry.company || '-'}</span>
+              </li>
+            </ul>
+          </div>
         </div>
-      )}
 
-      <form onSubmit={sendReply} className="card shadow-sm mb-5">
-        <div className="card-header fw-semibold">Reply to {enquiry.email}</div>
-        <div className="card-body">
-          {sentMessage && <div className="alert alert-success">{sentMessage}</div>}
-          {problem && <div className="alert alert-danger">{problem}</div>}
+        {/* Right: message, replies, reply form */}
+        <div className="col-lg-8">
+          <div className="admin-card p-4 mb-4">
+            <p className="admin-card-title">Message</p>
+            <p className="admin-message">{enquiry.message}</p>
+          </div>
 
-          <textarea
-            className="form-control mb-3"
-            rows="6"
-            placeholder="Type your reply here. It is sent by email to the customer."
-            value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
-          />
-          <button type="submit" className="btn btn-dark" disabled={sending}>
-            {sending ? 'Sending...' : 'Send reply'}
-          </button>
+          <div className="admin-card p-4 mb-4">
+            <p className="admin-card-title">Replies sent</p>
+            {enquiry.replies.length === 0 ? (
+              <p className="admin-empty">No replies yet.</p>
+            ) : (
+              <ul className="admin-thread">
+                {enquiry.replies.map((item) => (
+                  <li key={item.id}>
+                    <div className="admin-bubble">{item.message}</div>
+                    <div className="admin-bubble-time">{new Date(item.created_at).toLocaleString()}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <form onSubmit={sendReply} className="admin-card p-4">
+            <p className="admin-card-title">Reply to {enquiry.email}</p>
+            {sentMessage && <div className="alert alert-success">{sentMessage}</div>}
+            {problem && <div className="alert alert-danger">{problem}</div>}
+
+            <textarea
+              className="admin-reply-box mb-3"
+              rows="6"
+              placeholder="Type your reply here. It is sent by email to the customer."
+              value={replyText}
+              onChange={(e) => setReplyText(e.target.value)}
+            />
+            <div className="d-flex justify-content-end">
+              <button type="submit" className="admin-btn" disabled={sending}>
+                {sending ? 'Sending...' : 'Send reply'}
+              </button>
+            </div>
+          </form>
         </div>
-      </form>
+      </div>
     </>
   )
 }

@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { banners } from '../data/images'
 import company from '../data/company'
+
+// How long each banner stays on screen before moving to the next one (milliseconds)
+const AUTO_SLIDE_DELAY = 5000
 
 function Banner() {
   const [index, setIndex] = useState(0)
@@ -9,9 +12,20 @@ function Banner() {
   const prev = () => setIndex(index === 0 ? last : index - 1)
   const next = () => setIndex(index === last ? 0 : index + 1)
 
+  // Move to the next banner automatically. The timer restarts every time the
+  // banner changes, so a manual click also gives the new banner a full delay.
+  useEffect(() => {
+    if (banners.length < 2) return
+    const timer = setTimeout(() => {
+      setIndex((i) => (i === last ? 0 : i + 1))
+    }, AUTO_SLIDE_DELAY)
+    return () => clearTimeout(timer)
+  }, [index, last])
+
   return (
     <section className="banner">
-      <img src={banners[index]} alt={'Banner ' + (index + 1)} className="banner-img" />
+      {/* key={index} re-mounts the image so the fade-in animation plays on every change */}
+      <img key={index} src={banners[index]} alt={'Banner ' + (index + 1)} className="banner-img" />
       <div className="banner-overlay">
         <div className="container">
           <p className="banner-kicker">{company.since}</p>

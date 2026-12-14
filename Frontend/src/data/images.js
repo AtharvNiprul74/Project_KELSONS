@@ -11,3 +11,6 @@ export const banners = [
   BASE + 'banner4.webp',
   BASE + 'banner5.webp',
 ]
+
+// Hero image for the About Us page (same host as the other site images)
+export const aboutBanner = BASE + 'about-banner.webp'

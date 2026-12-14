@@ -8,6 +8,15 @@ const company = {
   contactPerson: 'Mr. K.Ravikumar',
   welcomeText:
     'Incorporated in 1994, Kelsons Engineers & Fabricators is a well known manufacturer and supplier of Molding Machine, Intensive Mixer, Shell Molding, Shot Blast Machines and Ladles.',
+  // Shown as chips in the About Us section (taken from welcomeText above)
+  highlights: ['Molding Machines', 'Intensive Mixers', 'Shell Molding', 'Shot Blast Machines', 'Ladles'],
+  // Shown as stat boxes in the About Us section
+  stats: [
+    { value: '1994', label: 'Year Incorporated' },
+    { value: '5', label: 'Core Machine Ranges' },
+    { value: 'Foundry', label: 'Machinery for the foundry industry' },
+    { value: 'Kolhapur', label: 'Manufacturing from Shiroli MIDC' },
+  ],
   facebook: '#',
   linkedin: '#',
   instagram: '#',

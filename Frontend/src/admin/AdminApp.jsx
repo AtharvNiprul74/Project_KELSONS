@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Routes, Route, Link, Navigate } from 'react-router-dom'
+import { Routes, Route, Link, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from '../context/AuthProvider'
 import adminApi from '../api/adminClient'
 import Login from './Login'
 import ProductList from './ProductList'
 import AddProduct from './AddProduct'
+import EditProduct from './EditProduct'
 import EnquiryList from './EnquiryList'
 import EnquiryDetail from './EnquiryDetail'
+import './admin.css'
 
 function Centered({ children }) {
   return (
@@ -18,29 +20,40 @@ function Centered({ children }) {
 
 function Dashboard() {
   const { user, logout } = useAuth()
+  const location = useLocation()
+  const onEnquiries = location.pathname.startsWith('/admin/enquiries')
+
   return (
-    <div className="bg-light" style={{ minHeight: '100vh' }}>
-      <nav className="navbar navbar-dark bg-dark px-3">
-        <div className="d-flex align-items-center gap-3">
-          <Link className="navbar-brand" to="/admin">Kelsons Admin</Link>
-          <Link className="text-white text-decoration-none" to="/admin">Products</Link>
-          <Link className="text-white text-decoration-none" to="/admin/enquiries">Enquiries</Link>
+    <div className="admin-shell">
+      <header className="admin-nav">
+        <div className="admin-nav-inner">
+          <Link to="/admin" className="admin-brand">
+            KELSONS <span>Admin</span>
+          </Link>
+
+          <nav className="admin-tabs">
+            <Link to="/admin" className={'admin-tab' + (onEnquiries ? '' : ' active')}>Products</Link>
+            <Link to="/admin/enquiries" className={'admin-tab' + (onEnquiries ? ' active' : '')}>Enquiries</Link>
+          </nav>
+
+          <div className="admin-nav-right">
+            <Link to="/" target="_blank" className="admin-link">View site</Link>
+            <span className="admin-user">{user.email}</span>
+            <button className="admin-btn-ghost" onClick={logout}>Logout</button>
+          </div>
         </div>
-        <div className="d-flex align-items-center gap-3">
-          <Link to="/" target="_blank" className="btn btn-sm btn-outline-light">View site</Link>
-          <span className="text-white-50 small d-none d-md-inline">{user.email}</span>
-          <button className="btn btn-sm btn-light" onClick={logout}>Logout</button>
-        </div>
-      </nav>
-      <div className="container py-4">
+      </header>
+
+      <main className="container py-4 admin-main">
         <Routes>
           <Route index element={<ProductList />} />
           <Route path="products/new" element={<AddProduct />} />
+          <Route path="products/:id/edit" element={<EditProduct />} />
           <Route path="enquiries" element={<EnquiryList />} />
           <Route path="enquiries/:id" element={<EnquiryDetail />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
-      </div>
+      </main>
     </div>
   )
 }

@@ -2,10 +2,20 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import adminApi, { errorText } from '../api/adminClient'
 
-function statusBadge(status) {
-  if (status === 'contacted') return <span className="badge bg-success">Replied</span>
-  if (status === 'closed') return <span className="badge bg-secondary">Closed</span>
-  return <span className="badge bg-warning text-dark">New</span>
+function statusPill(status) {
+  if (status === 'contacted') return <span className="admin-pill pill-replied">Replied</span>
+  if (status === 'closed') return <span className="admin-pill pill-closed">Closed</span>
+  return <span className="admin-pill pill-new">New</span>
+}
+
+function initials(name) {
+  return (name || '?')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase()
 }
 
 function EnquiryList() {
@@ -29,22 +39,26 @@ function EnquiryList() {
 
   return (
     <>
-      <h3 className="mb-3">Enquiries</h3>
+      <div className="admin-page-head">
+        <div>
+          <h3>Enquiries</h3>
+          <p className="admin-sub">Customer messages from the website. Open one to read and reply.</p>
+        </div>
+      </div>
 
       {error && <div className="alert alert-danger">{error}</div>}
 
       {loading ? (
         <p className="text-muted">Loading enquiries...</p>
       ) : (
-        <div className="card shadow-sm">
+        <div className="admin-card">
           <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0">
-              <thead className="table-light">
+            <table className="table admin-table">
+              <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Name</th>
+                  <th>Customer</th>
                   <th>Product</th>
-                  <th>Email</th>
+                  <th>Received</th>
                   <th>Status</th>
                   <th></th>
                 </tr>
@@ -52,23 +66,27 @@ function EnquiryList() {
               <tbody>
                 {enquiries.map((item) => (
                   <tr key={item.id}>
-                    <td className="text-nowrap">{new Date(item.created_at).toLocaleString()}</td>
                     <td>
-                      <div className="fw-semibold">{item.name}</div>
-                      <div className="text-muted small">{item.phone}</div>
+                      <div className="admin-person">
+                        <span className="admin-avatar">{initials(item.name)}</span>
+                        <div>
+                          <div className="admin-title">{item.name}</div>
+                          <div className="admin-meta">{item.phone}</div>
+                        </div>
+                      </div>
                     </td>
-                    <td>{item.product_title}</td>
-                    <td>{item.email}</td>
-                    <td>{statusBadge(item.status)}</td>
+                    <td>{item.product_title || <span className="admin-meta">General enquiry</span>}</td>
+                    <td className="text-nowrap admin-meta">{new Date(item.created_at).toLocaleString()}</td>
+                    <td>{statusPill(item.status)}</td>
                     <td className="text-end">
-                      <Link to={'/admin/enquiries/' + item.id} className="btn btn-sm btn-outline-dark">
-                        View / Reply
-                      </Link>
+                      <Link to={'/admin/enquiries/' + item.id} className="admin-btn-outline">Open</Link>
                     </td>
                   </tr>
                 ))}
                 {enquiries.length === 0 && !error && (
-                  <tr><td colSpan="6" className="text-center text-muted py-4">No enquiries yet.</td></tr>
+                  <tr>
+                    <td colSpan="5" className="text-center text-muted py-5">No enquiries yet.</td>
+                  </tr>
                 )}
               </tbody>
             </table>
