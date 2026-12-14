@@ -4,13 +4,11 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import cloudinary, { PRODUCT_FOLDER } from './cloudinary.js'
 
-// Old product images were saved in backend/uploads. New images go to Cloudinary.
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const uploadDir = path.join(here, '..', 'uploads')
 
 const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
 
-// The image is kept in memory only long enough to send it to Cloudinary
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 }, // 5 MB, one file
@@ -23,7 +21,6 @@ const upload = multer({
   },
 })
 
-// Middleware: reads one file from the form field "image" and answers 400 if it is not acceptable
 export function uploadImage(req, res, next) {
   upload.single('image')(req, res, (err) => {
     if (err) {
@@ -34,7 +31,6 @@ export function uploadImage(req, res, next) {
   })
 }
 
-// Checks the first bytes of the image: is it really a JPG, PNG or WEBP?
 export function looksLikeImage(buf) {
   const isJpg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
   const isPng = buf.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
@@ -58,7 +54,6 @@ export function uploadProductImage(buffer) {
   })
 }
 
-// Removes an image from Cloudinary. Does nothing when there is no public_id (old local images).
 export async function deleteProductImage(publicId) {
   if (!publicId) return
   try {
@@ -73,7 +68,7 @@ export async function deleteProductImage(publicId) {
 export function deleteImageFile(imagePath) {
   if (imagePath && imagePath.startsWith('/uploads/')) {
     const fileName = path.basename(imagePath)
-    fs.unlink(path.join(uploadDir, fileName), () => {})
+    fs.unlink(path.join(uploadDir, fileName), () => { })
   }
 }
 
