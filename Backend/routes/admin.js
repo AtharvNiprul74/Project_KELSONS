@@ -2,7 +2,14 @@ import { Router } from 'express'
 import pool from '../database/db.js'
 import requireAdmin from '../middlewares/requireAdmin.js'
 import { sendReplyMail } from '../utils/mailer.js'
-import { uploadImage, looksLikeImage, removeUploadedFile, deleteImageFile, publicImageUrl } from '../utils/upload.js'
+import {
+  uploadImage,
+  looksLikeImage,
+  uploadProductImage,
+  deleteProductImage,
+  deleteImageFile,
+  publicImageUrl,
+} from '../utils/upload.js'
 
 const router = Router()
 
@@ -47,38 +54,136 @@ router.patch('/products/:id/active', async (req, res, next) => {
   }
 })
 
-// POST /api/admin/products  -> add a product
-// The browser sends a form (multipart): title, short, description (list as JSON), is_active, image (file)
-router.post('/products', uploadImage, async (req, res, next) => {
-  const uploaded = req.file // undefined when no image was chosen
+// ---- product form helpers (shared by add and edit) ----
 
-  // answer 400 and throw away the uploaded file
-  const reject = (message) => {
-    removeUploadedFile(uploaded)
-    return res.status(400).json({ message })
-  }
-
-  const title = clean(req.body.title)
-  const short = clean(req.body.short)
-  const isActive = req.body.is_active === 'true'
-
-  let points = []
+// '["a", " ", "b"]' -> ["a", "b"]. Returns null when the text is not a list.
+function parseTextList(text) {
+  let list
   try {
-    const list = JSON.parse(req.body.description || '[]')
-    if (Array.isArray(list)) points = list.map(clean).filter((p) => p !== '')
+    list = JSON.parse(text || '[]')
   } catch (err) {
-    return reject('Description points are not valid.')
+    return null
+  }
+  if (!Array.isArray(list)) return null
+  return list.map(clean).filter((item) => item !== '')
+}
+
+// Checks the spec tables sent by the form. Returns { error } or { data }.
+function parseSpecTables(text) {
+  let list
+  try {
+    list = JSON.parse(text || '[]')
+  } catch (err) {
+    return { error: 'Spec tables are not valid.' }
+  }
+  if (!Array.isArray(list) || list.length > 10) return { error: 'Maximum 10 spec tables.' }
+
+  const tables = []
+  for (const item of list) {
+    const t = item || {}
+    const title = clean(t.title)
+    const note = clean(t.note)
+    const headers = Array.isArray(t.headers) ? t.headers.map(clean) : []
+
+    if (title === '' || title.length > 200) return { error: 'Every table needs a title (max 200 characters).' }
+    if (note.length > 500) return { error: 'Table notes can be up to 500 characters.' }
+    if (headers.length === 0 || headers.length > 12 || headers.some((h) => h.length > 100)) {
+      return { error: 'Each table needs 1 to 12 columns, and column names up to 100 characters.' }
+    }
+
+    // every row gets one cell per column; completely empty rows are dropped
+    const rows = (Array.isArray(t.rows) ? t.rows : [])
+      .map((row) => headers.map((_, i) => clean(Array.isArray(row) ? row[i] : '')))
+      .filter((row) => row.some((cell) => cell !== ''))
+    if (rows.length > 200 || rows.some((row) => row.some((cell) => cell.length > 300))) {
+      return { error: 'Tables can have up to 200 rows, and each cell up to 300 characters.' }
+    }
+
+    tables.push({ title, note, headers, rows })
+  }
+  return { data: tables }
+}
+
+// Checks every field of the product form. Returns { error } or { data }.
+function readProductForm(body, file) {
+  const title = clean(body.title)
+  const short = clean(body.short)
+  if (title === '' || title.length > 200) return { error: 'Title is required (max 200 characters).' }
+  if (short === '' || short.length > 300) return { error: 'Short text is required (max 300 characters).' }
+  if (file && !looksLikeImage(file.buffer)) return { error: 'That file is not a valid JPG, PNG or WEBP image.' }
+
+  const points = parseTextList(body.description)
+  if (points === null) return { error: 'Description points are not valid.' }
+  if (points.length > 30 || points.some((p) => p.length > 500)) {
+    return { error: 'Maximum 30 points, each up to 500 characters.' }
   }
 
-  if (title === '' || title.length > 200) return reject('Title is required (max 200 characters).')
-  if (short === '' || short.length > 300) return reject('Short text is required (max 300 characters).')
-  if (points.length > 30 || points.some((p) => p.length > 500)) {
-    return reject('Maximum 30 points, each up to 500 characters.')
+  const tables = parseSpecTables(body.tables)
+  if (tables.error) return { error: tables.error }
+
+  return {
+    data: { title, short, points, tables: tables.data, isActive: body.is_active === 'true' },
   }
-  if (uploaded && !looksLikeImage(uploaded.path)) return reject('That file is not a valid JPG, PNG or WEBP image.')
+}
+
+// Writes the bullets and spec tables of one product (runs inside a transaction)
+async function saveProductDetails(conn, id, form) {
+  for (const point of form.points) {
+    await conn.query('INSERT INTO product_points (product_id, point_text) VALUES (?, ?)', [id, point])
+  }
+  for (const t of form.tables) {
+    await conn.query(
+      'INSERT INTO product_tables (product_id, title, headers, table_rows, note) VALUES (?, ?, ?, ?, ?)',
+      [id, t.title, JSON.stringify(t.headers), JSON.stringify(t.rows), t.note]
+    )
+  }
+}
+
+// GET /api/admin/products/:id  -> one product with its bullets and tables (hidden ones too)
+router.get('/products/:id', async (req, res, next) => {
+  try {
+    const [products] = await pool.query(
+      `SELECT id, title, short_text AS short, image_url AS image, sort_order, is_active
+       FROM products WHERE id = ?`,
+      [req.params.id]
+    )
+    if (products.length === 0) return res.status(404).json({ message: 'Product not found' })
+
+    const [points] = await pool.query(
+      'SELECT point_text FROM product_points WHERE product_id = ? ORDER BY id',
+      [req.params.id]
+    )
+    const [tables] = await pool.query(
+      'SELECT title, headers, table_rows, note FROM product_tables WHERE product_id = ? ORDER BY id',
+      [req.params.id]
+    )
+    res.json({
+      ...products[0],
+      image: publicImageUrl(products[0].image),
+      is_active: Boolean(products[0].is_active),
+      description: points.map((p) => p.point_text),
+      tables: tables.map((t) => ({ title: t.title, note: t.note || '', headers: t.headers, rows: t.table_rows })),
+    })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// POST /api/admin/products  -> add a product
+// The browser sends a form (multipart): title, short, description (list as JSON),
+// tables (list as JSON), is_active, image (file, optional)
+router.post('/products', uploadImage, async (req, res, next) => {
+  const uploaded = req.file
+
+  const check = readProductForm(req.body, uploaded)
+  if (check.error) return res.status(400).json({ message: check.error })
+  const form = check.data
 
   const conn = await pool.getConnection()
+  let cloudImage = null
   try {
+    // the image goes to Cloudinary first; it is removed again if saving the product fails
+    if (uploaded) cloudImage = await uploadProductImage(uploaded.buffer)
     await conn.beginTransaction()
 
     // next free id: product-5, product-6 ...
@@ -94,22 +199,69 @@ router.post('/products', uploadImage, async (req, res, next) => {
     const [orderRows] = await conn.query('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM products')
     const sortOrder = orderRows[0].next
 
-    // the path is created automatically from the uploaded file
-    const imagePath = uploaded ? '/uploads/' + uploaded.filename : null
+    const imageUrl = cloudImage ? cloudImage.url : null
+    const imagePublicId = cloudImage ? cloudImage.publicId : null
 
     await conn.query(
-      'INSERT INTO products (id, title, short_text, image_url, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?)',
-      [id, title, short, imagePath, sortOrder, isActive ? 1 : 0]
+      'INSERT INTO products (id, title, short_text, image_url, image_public_id, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [id, form.title, form.short, imageUrl, imagePublicId, sortOrder, form.isActive ? 1 : 0]
     )
-    for (const point of points) {
-      await conn.query('INSERT INTO product_points (product_id, point_text) VALUES (?, ?)', [id, point])
-    }
+    await saveProductDetails(conn, id, form)
 
     await conn.commit()
-    res.status(201).json({ id, image: publicImageUrl(imagePath) })
+    res.status(201).json({ id, image: imageUrl })
   } catch (err) {
     await conn.rollback()
-    removeUploadedFile(uploaded)
+    await deleteProductImage(cloudImage && cloudImage.publicId)
+    next(err)
+  } finally {
+    conn.release()
+  }
+})
+
+// PUT /api/admin/products/:id  -> save changes to a product (same form as add).
+// The id and the position in the list stay the same. A new image replaces the old one.
+router.put('/products/:id', uploadImage, async (req, res, next) => {
+  const uploaded = req.file
+
+  const check = readProductForm(req.body, uploaded)
+  if (check.error) return res.status(400).json({ message: check.error })
+  const form = check.data
+
+  const conn = await pool.getConnection()
+  let cloudImage = null
+  try {
+    const [rows] = await conn.query('SELECT image_url, image_public_id FROM products WHERE id = ?', [req.params.id])
+    if (rows.length === 0) return res.status(404).json({ message: 'Product not found' })
+    const oldImage = rows[0].image_url
+    const oldPublicId = rows[0].image_public_id
+
+    // a new image replaces the old one (the old one is removed once the save works)
+    if (uploaded) cloudImage = await uploadProductImage(uploaded.buffer)
+    const imageUrl = cloudImage ? cloudImage.url : oldImage
+    const imagePublicId = cloudImage ? cloudImage.publicId : oldPublicId
+
+    await conn.beginTransaction()
+    await conn.query(
+      'UPDATE products SET title = ?, short_text = ?, image_url = ?, image_public_id = ?, is_active = ? WHERE id = ?',
+      [form.title, form.short, imageUrl, imagePublicId, form.isActive ? 1 : 0, req.params.id]
+    )
+    // the bullets and tables are replaced with the ones from the form
+    await conn.query('DELETE FROM product_points WHERE product_id = ?', [req.params.id])
+    await conn.query('DELETE FROM product_tables WHERE product_id = ?', [req.params.id])
+    await saveProductDetails(conn, req.params.id, form)
+
+    await conn.commit()
+
+    // the old image is no longer used
+    if (cloudImage) {
+      if (oldPublicId) await deleteProductImage(oldPublicId)
+      else deleteImageFile(oldImage)
+    }
+    res.json({ id: req.params.id, image: imageUrl })
+  } catch (err) {
+    await conn.rollback()
+    await deleteProductImage(cloudImage && cloudImage.publicId)
     next(err)
   } finally {
     conn.release()
@@ -120,10 +272,11 @@ router.post('/products', uploadImage, async (req, res, next) => {
 // Old enquiries keep the product name they were saved with.
 router.delete('/products/:id', async (req, res, next) => {
   try {
-    const [rows] = await pool.query('SELECT image_url FROM products WHERE id = ?', [req.params.id])
+    const [rows] = await pool.query('SELECT image_url, image_public_id FROM products WHERE id = ?', [req.params.id])
     if (rows.length === 0) return res.status(404).json({ message: 'Product not found' })
 
     await pool.query('DELETE FROM products WHERE id = ?', [req.params.id])
+    await deleteProductImage(rows[0].image_public_id)
     deleteImageFile(rows[0].image_url)
 
     res.json({ message: 'Deleted' })

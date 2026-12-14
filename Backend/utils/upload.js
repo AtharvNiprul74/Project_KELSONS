@@ -1,31 +1,21 @@
 import multer from 'multer'
 import fs from 'node:fs'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import 'dotenv/config'
+import cloudinary, { PRODUCT_FOLDER } from './cloudinary.js'
 
-// Uploaded product images are saved in backend/uploads (created automatically)
+// Old product images were saved in backend/uploads. New images go to Cloudinary.
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const uploadDir = path.join(here, '..', 'uploads')
-fs.mkdirSync(uploadDir, { recursive: true })
 
-const extensions = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }
+const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
 
-const storage = multer.diskStorage({
-  destination: uploadDir,
-  filename: (req, file, cb) => {
-    // We make the file name ourselves. The name of the uploaded file is never used.
-    const name = Date.now() + '-' + crypto.randomBytes(6).toString('hex') + extensions[file.mimetype]
-    cb(null, name)
-  },
-})
-
+// The image is kept in memory only long enough to send it to Cloudinary
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 }, // 5 MB, one file
   fileFilter: (req, file, cb) => {
-    if (extensions[file.mimetype]) {
+    if (allowedTypes.includes(file.mimetype)) {
       cb(null, true)
     } else {
       cb(new Error('Only JPG, PNG or WEBP images are allowed.'))
@@ -44,25 +34,42 @@ export function uploadImage(req, res, next) {
   })
 }
 
-// Checks the first bytes of the saved file: is it really a JPG, PNG or WEBP?
-export function looksLikeImage(filePath) {
-  const buf = Buffer.alloc(12)
-  const fd = fs.openSync(filePath, 'r')
-  fs.readSync(fd, buf, 0, 12, 0)
-  fs.closeSync(fd)
-
+// Checks the first bytes of the image: is it really a JPG, PNG or WEBP?
+export function looksLikeImage(buf) {
   const isJpg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
   const isPng = buf.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
   const isWebp = buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP'
   return isJpg || isPng || isWebp
 }
 
-// Remove a file that multer just saved (used when the form turns out to be invalid)
-export function removeUploadedFile(file) {
-  if (file) fs.unlink(file.path, () => {})
+// Sends an image to Cloudinary. Returns the secure URL and the public_id (needed to delete it later).
+// Large photos are shrunk to fit 1200 x 1200 px and compressed automatically.
+export function uploadProductImage(buffer) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: PRODUCT_FOLDER,
+        resource_type: 'image',
+        transformation: [{ width: 1200, height: 1200, crop: 'limit', quality: 'auto' }],
+      },
+      (err, result) => (err ? reject(err) : resolve({ url: result.secure_url, publicId: result.public_id }))
+    )
+    stream.end(buffer)
+  })
 }
 
-// Remove the image of a deleted product (only files inside the uploads folder)
+// Removes an image from Cloudinary. Does nothing when there is no public_id (old local images).
+export async function deleteProductImage(publicId) {
+  if (!publicId) return
+  try {
+    await cloudinary.uploader.destroy(publicId, { resource_type: 'image' })
+  } catch (err) {
+    console.error('Could not delete Cloudinary image', publicId, err.message)
+  }
+}
+
+// Old local images: remove the file of a product that was deleted or replaced.
+// Only files inside the uploads folder are touched.
 export function deleteImageFile(imagePath) {
   if (imagePath && imagePath.startsWith('/uploads/')) {
     const fileName = path.basename(imagePath)
@@ -70,8 +77,8 @@ export function deleteImageFile(imagePath) {
   }
 }
 
-// The database stores "/uploads/abc.jpg". The browser needs the full address of the backend.
-// Old images like "/products/product-1.jpg" (in the frontend public folder) stay unchanged.
+// Old local images are stored as "/uploads/abc.jpg". The browser needs the full address of the backend.
+// Cloudinary links and old images like "/products/product-1.jpg" stay unchanged.
 export function publicImageUrl(imagePath) {
   if (imagePath && imagePath.startsWith('/uploads/')) {
     const base = process.env.PUBLIC_URL || 'http://localhost:' + (process.env.PORT || 5000)

@@ -10,10 +10,6 @@ if (!process.env.ADMIN_EMAIL) {
 // Firebase's public "who owns this login token?" address (no SDK needed)
 const LOOKUP_URL = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup'
 
-// Protects every /api/admin route.
-// 1. The browser sends the Firebase login token: Authorization: Bearer <token>
-// 2. We ask Firebase who the token belongs to
-// 3. Only the one email in ADMIN_EMAIL is allowed
 export default async function requireAdmin(req, res, next) {
   const [scheme, token] = (req.headers.authorization || '').split(' ')
   if (scheme !== 'Bearer' || !token) {

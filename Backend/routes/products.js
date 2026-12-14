@@ -44,8 +44,6 @@ router.get('/:id', async (req, res, next) => {
        WHERE product_id = ? ORDER BY id`,
       [id]
     )
-
-    // Same shape your frontend already uses in products.js
     res.json({
       ...products[0],
       image: publicImageUrl(products[0].image),
