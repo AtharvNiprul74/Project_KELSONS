@@ -4,6 +4,7 @@ import { productsRef, enquiriesRef } from '../database/store.js'
 import { enquiryLimiter } from '../middlewares/rateLimiter.js'
 import validateEnquiry from '../middlewares/validateEnquiry.js'
 import { sendEnquiryMail, sendAcknowledgementMail } from '../utils/mailer.js'
+import { referenceCode } from '../utils/emailTemplates.js'
 
 const router = Router()
 
@@ -50,7 +51,7 @@ router.post('/', enquiryLimiter, validateEnquiry, async (req, res, next) => {
 
     // 3. Thank-you mail to the visitor (if this fails, nothing else is affected)
     try {
-      await sendAcknowledgementMail({ name, email, product_title: productTitle, message })
+      await sendAcknowledgementMail({ name, email, product_title: productTitle, message, reference: referenceCode(ref.id) })
     } catch (ackErr) {
       console.error(`Enquiry ${ref.id}: acknowledgement mail failed:`, ackErr.message)
     }

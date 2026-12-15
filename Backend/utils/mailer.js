@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer'
 import 'dotenv/config'
+import { escapeHtml, acknowledgementEmail } from './emailTemplates.js'
 
 const port = Number(process.env.MAIL_PORT) || 465
 
@@ -13,15 +14,6 @@ const transporter = nodemailer.createTransport({
     pass: process.env.MAIL_PASS,
   },
 })
-
-// Visitors can type anything, so escape before putting it in HTML
-const escapeHtml = (s = '') =>
-  String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
 
 export async function sendEnquiryMail(enquiry) {
   const { name, phone, email, company, product_title, message } = enquiry
@@ -61,34 +53,22 @@ export async function sendEnquiryMail(enquiry) {
   })
 }
 
-// Mail 2: "we got your enquiry" -> sent to the visitor who filled the form
-export async function sendAcknowledgementMail({ name, email, product_title, message }) {
-  const text = [
-    `Dear ${name},`,
-    '',
-    `Thank you for contacting Kelsons. We have received your enquiry about: ${product_title}.`,
-    'Our team will get back to you shortly.',
-    '',
-    'Your message:',
-    message,
-    '',
-    'Regards,',
-    'Kelsons',
-  ].join('\n')
+// Mail 2: "we received your enquiry" -> sent to the visitor who filled the form (HTML template)
+export async function sendAcknowledgementMail({ name, email, product_title, message, reference }) {
+  // the date is shown in India time, whatever time zone the server runs in
+  const receivedAt = new Intl.DateTimeFormat('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Kolkata',
+  }).format(new Date())
 
-  const html = `
-    <p>Dear ${escapeHtml(name)},</p>
-    <p>Thank you for contacting Kelsons. We have received your enquiry about: <b>${escapeHtml(product_title)}</b>.<br>
-    Our team will get back to you shortly.</p>
-    <p><b>Your message:</b></p>
-    <p style="white-space:pre-wrap">${escapeHtml(message)}</p>
-    <p>Regards,<br>Kelsons</p>`
+  const { html, text } = acknowledgementEmail({ name, product_title, message, reference, receivedAt })
 
   await transporter.sendMail({
     from: `"Kelsons" <${process.env.MAIL_USER}>`,
     to: email,
     replyTo: process.env.MAIL_TO, // if the visitor presses Reply, it reaches the company
-    subject: 'We received your enquiry - Kelsons',
+    subject: `We received your enquiry - ${product_title} (${reference})`,
     text,
     html,
   })
