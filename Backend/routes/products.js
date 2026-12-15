@@ -1,19 +1,16 @@
 import { Router } from 'express'
-import pool from '../database/db.js'
-import { publicImageUrl } from '../utils/upload.js'
+import { productsRef, productSummary, productDetail } from '../database/store.js'
 
 const router = Router()
 
 // GET /api/products  -> list for slider, header menu, footer, enquiry dropdown
 router.get('/', async (req, res, next) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT id, title, short_text AS short, image_url AS image
-       FROM products
-       WHERE is_active = 1
-       ORDER BY sort_order, id`
-    )
-    res.json(rows.map((r) => ({ ...r, image: publicImageUrl(r.image) })))
+    const snap = await productsRef().where('isActive', '==', true).get()
+    const list = snap.docs
+      .map((d) => productSummary(d.id, d.data()))
+      .sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id))
+    res.json(list)
   } catch (err) {
     next(err)
   }
@@ -22,39 +19,11 @@ router.get('/', async (req, res, next) => {
 // GET /api/products/:id  -> full detail (bullets + spec tables)
 router.get('/:id', async (req, res, next) => {
   try {
-    const { id } = req.params
-
-    const [products] = await pool.query(
-      `SELECT id, title, short_text AS short, image_url AS image
-       FROM products
-       WHERE id = ? AND is_active = 1`,
-      [id]
-    )
-    if (products.length === 0) {
+    const snap = await productsRef().doc(req.params.id).get()
+    if (!snap.exists || snap.data().isActive !== true) {
       return res.status(404).json({ message: 'Product not found' })
     }
-
-    const [points] = await pool.query(
-      'SELECT point_text FROM product_points WHERE product_id = ? ORDER BY id',
-      [id]
-    )
-    const [tables] = await pool.query(
-      `SELECT title, headers, table_rows, note
-       FROM product_tables
-       WHERE product_id = ? ORDER BY id`,
-      [id]
-    )
-    res.json({
-      ...products[0],
-      image: publicImageUrl(products[0].image),
-      description: points.map((p) => p.point_text),
-      tables: tables.map((t) => ({
-        title: t.title,
-        headers: t.headers,   // mysql2 already parses JSON columns
-        rows: t.table_rows,
-        ...(t.note ? { note: t.note } : {}),
-      })),
-    })
+    res.json(productDetail(snap.id, snap.data()))
   } catch (err) {
     next(err)
   }

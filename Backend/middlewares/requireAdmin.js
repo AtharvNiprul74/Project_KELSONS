@@ -1,15 +1,13 @@
 import 'dotenv/config'
+import { getAuth } from 'firebase-admin/auth'
+import '../database/firestore.js' // starts Firebase Admin
 
-if (!process.env.FIREBASE_API_KEY) {
-  console.warn('FIREBASE_API_KEY is not set: admin login will not work')
-}
 if (!process.env.ADMIN_EMAIL) {
   console.warn('ADMIN_EMAIL is not set: every admin request will be refused')
 }
 
-// Firebase's public "who owns this login token?" address (no SDK needed)
-const LOOKUP_URL = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup'
-
+// Checks the login token with Firebase Admin. Firebase signs the token,
+// so this check works offline and needs no API key.
 export default async function requireAdmin(req, res, next) {
   const [scheme, token] = (req.headers.authorization || '').split(' ')
   if (scheme !== 'Bearer' || !token) {
@@ -18,25 +16,10 @@ export default async function requireAdmin(req, res, next) {
 
   let email = ''
   try {
-    const response = await fetch(`${LOOKUP_URL}?key=${process.env.FIREBASE_API_KEY}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken: token }),
-    })
-    const data = await response.json()
-
-    if (!response.ok) {
-      const reason = (data.error && data.error.message) || 'unknown'
-      // INVALID_ID_TOKEN / TOKEN_EXPIRED are normal. Anything else is usually a wrong FIREBASE_API_KEY.
-      if (!/INVALID_ID_TOKEN|TOKEN_EXPIRED|USER_NOT_FOUND|USER_DISABLED|CREDENTIAL_TOO_OLD/.test(reason)) {
-        console.error('Firebase refused the check:', reason)
-      }
-      return res.status(401).json({ message: 'Invalid or expired login' })
-    }
-    email = ((data.users && data.users[0] && data.users[0].email) || '').toLowerCase()
+    const decoded = await getAuth().verifyIdToken(token)
+    email = (decoded.email || '').toLowerCase()
   } catch (err) {
-    console.error('Could not reach Firebase:', err.message)
-    return res.status(503).json({ message: 'Could not verify login right now. Please try again.' })
+    return res.status(401).json({ message: 'Invalid or expired login' })
   }
 
   const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase()

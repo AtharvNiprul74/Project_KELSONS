@@ -1,19 +1,12 @@
 import { Router } from 'express'
-import pool from '../database/db.js'
 import requireAdmin from '../middlewares/requireAdmin.js'
 import { sendReplyMail } from '../utils/mailer.js'
-import {
-  uploadImage,
-  looksLikeImage,
-  uploadProductImage,
-  deleteProductImage,
-  deleteImageFile,
-  publicImageUrl,
-} from '../utils/upload.js'
+import { uploadImage, looksLikeImage, uploadProductImage, deleteProductImage } from '../utils/upload.js'
+import { db, FieldValue } from '../database/firestore.js'
+import { productsRef, enquiriesRef, productSummary, productDetail, enquirySummary, toIso } from '../database/store.js'
 
 const router = Router()
 
-// trim a text value (anything that is not text becomes empty)
 const clean = (value) => (typeof value === 'string' ? value.trim() : '')
 
 // Everything below needs the admin login
@@ -27,11 +20,11 @@ router.get('/me', (req, res) => {
 // GET /api/admin/products  -> every product, including hidden ones
 router.get('/products', async (req, res, next) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT id, title, short_text AS short, image_url AS image, sort_order, is_active
-       FROM products ORDER BY sort_order, id`
-    )
-    res.json(rows.map((r) => ({ ...r, image: publicImageUrl(r.image), is_active: Boolean(r.is_active) })))
+    const snap = await productsRef().orderBy('sortOrder').get()
+    const list = snap.docs
+      .map((d) => productSummary(d.id, d.data()))
+      .sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id))
+    res.json(list)
   } catch (err) {
     next(err)
   }
@@ -43,11 +36,11 @@ router.patch('/products/:id/active', async (req, res, next) => {
     if (typeof req.body.is_active !== 'boolean') {
       return res.status(400).json({ message: 'is_active must be true or false' })
     }
-    const [result] = await pool.query('UPDATE products SET is_active = ? WHERE id = ?', [
-      req.body.is_active ? 1 : 0,
-      req.params.id,
-    ])
-    if (result.affectedRows === 0) return res.status(404).json({ message: 'Product not found' })
+    const ref = productsRef().doc(req.params.id)
+    const snap = await ref.get()
+    if (!snap.exists) return res.status(404).json({ message: 'Product not found' })
+
+    await ref.update({ isActive: req.body.is_active, updatedAt: FieldValue.serverTimestamp() })
     res.json({ id: req.params.id, is_active: req.body.is_active })
   } catch (err) {
     next(err)
@@ -126,44 +119,33 @@ function readProductForm(body, file) {
   }
 }
 
-// Writes the bullets and spec tables of one product (runs inside a transaction)
-async function saveProductDetails(conn, id, form) {
-  for (const point of form.points) {
-    await conn.query('INSERT INTO product_points (product_id, point_text) VALUES (?, ?)', [id, point])
-  }
-  for (const t of form.tables) {
-    await conn.query(
-      'INSERT INTO product_tables (product_id, title, headers, table_rows, note) VALUES (?, ?, ?, ?, ?)',
-      [id, t.title, JSON.stringify(t.headers), JSON.stringify(t.rows), t.note]
-    )
+// Builds the document saved in Firestore. Each table's rows are stored as text,
+// because Firestore does not allow a list inside a list.
+function productDocument(form, imageUrl, imagePublicId, sortOrder) {
+  return {
+    title: form.title,
+    short: form.short,
+    image: imageUrl,
+    imagePublicId,
+    sortOrder,
+    isActive: form.isActive,
+    description: form.points,
+    tables: form.tables.map((t) => ({
+      title: t.title,
+      note: t.note,
+      headers: t.headers,
+      rowsJson: JSON.stringify(t.rows),
+    })),
+    updatedAt: FieldValue.serverTimestamp(),
   }
 }
 
 // GET /api/admin/products/:id  -> one product with its bullets and tables (hidden ones too)
 router.get('/products/:id', async (req, res, next) => {
   try {
-    const [products] = await pool.query(
-      `SELECT id, title, short_text AS short, image_url AS image, sort_order, is_active
-       FROM products WHERE id = ?`,
-      [req.params.id]
-    )
-    if (products.length === 0) return res.status(404).json({ message: 'Product not found' })
-
-    const [points] = await pool.query(
-      'SELECT point_text FROM product_points WHERE product_id = ? ORDER BY id',
-      [req.params.id]
-    )
-    const [tables] = await pool.query(
-      'SELECT title, headers, table_rows, note FROM product_tables WHERE product_id = ? ORDER BY id',
-      [req.params.id]
-    )
-    res.json({
-      ...products[0],
-      image: publicImageUrl(products[0].image),
-      is_active: Boolean(products[0].is_active),
-      description: points.map((p) => p.point_text),
-      tables: tables.map((t) => ({ title: t.title, note: t.note || '', headers: t.headers, rows: t.table_rows })),
-    })
+    const snap = await productsRef().doc(req.params.id).get()
+    if (!snap.exists) return res.status(404).json({ message: 'Product not found' })
+    res.json(productDetail(snap.id, snap.data()))
   } catch (err) {
     next(err)
   }
@@ -173,111 +155,79 @@ router.get('/products/:id', async (req, res, next) => {
 // The browser sends a form (multipart): title, short, description (list as JSON),
 // tables (list as JSON), is_active, image (file, optional)
 router.post('/products', uploadImage, async (req, res, next) => {
-  const uploaded = req.file
-
-  const check = readProductForm(req.body, uploaded)
+  const check = readProductForm(req.body, req.file)
   if (check.error) return res.status(400).json({ message: check.error })
   const form = check.data
 
-  const conn = await pool.getConnection()
   let cloudImage = null
   try {
-    // the image goes to Cloudinary first; it is removed again if saving the product fails
-    if (uploaded) cloudImage = await uploadProductImage(uploaded.buffer)
-    await conn.beginTransaction()
+    if (req.file) cloudImage = await uploadProductImage(req.file.buffer)
 
-    // next free id: product-5, product-6 ...
-    const [idRows] = await conn.query("SELECT id FROM products WHERE id REGEXP '^product-[0-9]+$'")
-    let biggest = 0
-    for (const row of idRows) {
-      const number = parseInt(row.id.replace('product-', ''), 10)
-      if (number > biggest) biggest = number
-    }
-    const id = 'product-' + (biggest + 1)
+    // The counters document gives the next id (product-5, product-6 ...) and the next sort position.
+    // Both are changed in one transaction, so two admins adding at once never get the same id.
+    const counterRef = db.collection('meta').doc('counters')
+    const id = await db.runTransaction(async (t) => {
+      const counters = await t.get(counterRef)
+      const c = counters.exists ? counters.data() : {}
+      const number = (c.productNumber || 0) + 1
+      const sortOrder = (c.lastSortOrder || 0) + 1
 
-    // new product goes to the end of the list
-    const [orderRows] = await conn.query('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM products')
-    const sortOrder = orderRows[0].next
+      t.set(counterRef, { productNumber: number, lastSortOrder: sortOrder }, { merge: true })
+      t.create(productsRef().doc('product-' + number), {
+        ...productDocument(form, cloudImage ? cloudImage.url : null, cloudImage ? cloudImage.publicId : null, sortOrder),
+        createdAt: FieldValue.serverTimestamp(),
+      })
+      return 'product-' + number
+    })
 
-    const imageUrl = cloudImage ? cloudImage.url : null
-    const imagePublicId = cloudImage ? cloudImage.publicId : null
-
-    await conn.query(
-      'INSERT INTO products (id, title, short_text, image_url, image_public_id, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, form.title, form.short, imageUrl, imagePublicId, sortOrder, form.isActive ? 1 : 0]
-    )
-    await saveProductDetails(conn, id, form)
-
-    await conn.commit()
-    res.status(201).json({ id, image: imageUrl })
+    res.status(201).json({ id, image: cloudImage ? cloudImage.url : null })
   } catch (err) {
-    await conn.rollback()
+    // saving failed: remove the image that was just uploaded
     await deleteProductImage(cloudImage && cloudImage.publicId)
     next(err)
-  } finally {
-    conn.release()
   }
 })
 
 // PUT /api/admin/products/:id  -> save changes to a product (same form as add).
 // The id and the position in the list stay the same. A new image replaces the old one.
 router.put('/products/:id', uploadImage, async (req, res, next) => {
-  const uploaded = req.file
-
-  const check = readProductForm(req.body, uploaded)
+  const check = readProductForm(req.body, req.file)
   if (check.error) return res.status(400).json({ message: check.error })
   const form = check.data
 
-  const conn = await pool.getConnection()
+  const ref = productsRef().doc(req.params.id)
   let cloudImage = null
   try {
-    const [rows] = await conn.query('SELECT image_url, image_public_id FROM products WHERE id = ?', [req.params.id])
-    if (rows.length === 0) return res.status(404).json({ message: 'Product not found' })
-    const oldImage = rows[0].image_url
-    const oldPublicId = rows[0].image_public_id
+    const snap = await ref.get()
+    if (!snap.exists) return res.status(404).json({ message: 'Product not found' })
+    const old = snap.data()
 
-    // a new image replaces the old one (the old one is removed once the save works)
-    if (uploaded) cloudImage = await uploadProductImage(uploaded.buffer)
-    const imageUrl = cloudImage ? cloudImage.url : oldImage
-    const imagePublicId = cloudImage ? cloudImage.publicId : oldPublicId
+    if (req.file) cloudImage = await uploadProductImage(req.file.buffer)
+    const imageUrl = cloudImage ? cloudImage.url : old.image || null
+    const imagePublicId = cloudImage ? cloudImage.publicId : old.imagePublicId || null
 
-    await conn.beginTransaction()
-    await conn.query(
-      'UPDATE products SET title = ?, short_text = ?, image_url = ?, image_public_id = ?, is_active = ? WHERE id = ?',
-      [form.title, form.short, imageUrl, imagePublicId, form.isActive ? 1 : 0, req.params.id]
-    )
-    // the bullets and tables are replaced with the ones from the form
-    await conn.query('DELETE FROM product_points WHERE product_id = ?', [req.params.id])
-    await conn.query('DELETE FROM product_tables WHERE product_id = ?', [req.params.id])
-    await saveProductDetails(conn, req.params.id, form)
-
-    await conn.commit()
+    // one write: the bullets and tables are replaced together with the rest of the product
+    await ref.update(productDocument(form, imageUrl, imagePublicId, old.sortOrder))
 
     // the old image is no longer used
-    if (cloudImage) {
-      if (oldPublicId) await deleteProductImage(oldPublicId)
-      else deleteImageFile(oldImage)
-    }
+    if (cloudImage && old.imagePublicId) await deleteProductImage(old.imagePublicId)
     res.json({ id: req.params.id, image: imageUrl })
   } catch (err) {
-    await conn.rollback()
     await deleteProductImage(cloudImage && cloudImage.publicId)
     next(err)
-  } finally {
-    conn.release()
   }
 })
 
-// DELETE /api/admin/products/:id  -> remove a product (its points, tables and image file go with it).
+// DELETE /api/admin/products/:id  -> remove a product and its image.
 // Old enquiries keep the product name they were saved with.
 router.delete('/products/:id', async (req, res, next) => {
   try {
-    const [rows] = await pool.query('SELECT image_url, image_public_id FROM products WHERE id = ?', [req.params.id])
-    if (rows.length === 0) return res.status(404).json({ message: 'Product not found' })
+    const ref = productsRef().doc(req.params.id)
+    const snap = await ref.get()
+    if (!snap.exists) return res.status(404).json({ message: 'Product not found' })
 
-    await pool.query('DELETE FROM products WHERE id = ?', [req.params.id])
-    await deleteProductImage(rows[0].image_public_id)
-    deleteImageFile(rows[0].image_url)
+    await ref.delete()
+    await deleteProductImage(snap.data().imagePublicId)
 
     res.json({ message: 'Deleted' })
   } catch (err) {
@@ -288,14 +238,8 @@ router.delete('/products/:id', async (req, res, next) => {
 // GET /api/admin/enquiries  -> newest first
 router.get('/enquiries', async (req, res, next) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT e.id, e.name, e.phone, e.email, e.company, e.product_title, e.status, e.created_at,
-              (SELECT COUNT(*) FROM enquiry_replies r WHERE r.enquiry_id = e.id) AS reply_count
-       FROM enquiries e
-       ORDER BY e.created_at DESC, e.id DESC
-       LIMIT 200`
-    )
-    res.json(rows)
+    const snap = await enquiriesRef().orderBy('createdAt', 'desc').limit(200).get()
+    res.json(snap.docs.map((d) => enquirySummary(d.id, d.data())))
   } catch (err) {
     next(err)
   }
@@ -304,18 +248,18 @@ router.get('/enquiries', async (req, res, next) => {
 // GET /api/admin/enquiries/:id  -> one enquiry with the replies already sent
 router.get('/enquiries/:id', async (req, res, next) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT id, name, phone, email, company, product_title, message, status, created_at
-       FROM enquiries WHERE id = ?`,
-      [req.params.id]
-    )
-    if (rows.length === 0) return res.status(404).json({ message: 'Enquiry not found' })
+    const ref = enquiriesRef().doc(req.params.id)
+    const snap = await ref.get()
+    if (!snap.exists) return res.status(404).json({ message: 'Enquiry not found' })
 
-    const [replies] = await pool.query(
-      'SELECT id, message, created_at FROM enquiry_replies WHERE enquiry_id = ? ORDER BY id',
-      [req.params.id]
-    )
-    res.json({ ...rows[0], replies })
+    const replySnap = await ref.collection('replies').orderBy('createdAt').get()
+    const replies = replySnap.docs.map((r) => ({
+      id: r.id,
+      message: r.data().message,
+      created_at: toIso(r.data().createdAt),
+    }))
+
+    res.json({ ...enquirySummary(snap.id, snap.data()), message: snap.data().message, replies })
   } catch (err) {
     next(err)
   }
@@ -329,26 +273,32 @@ router.post('/enquiries/:id/reply', async (req, res, next) => {
       return res.status(400).json({ message: 'Reply must be 1 to 5000 characters.' })
     }
 
-    const [rows] = await pool.query('SELECT * FROM enquiries WHERE id = ?', [req.params.id])
-    if (rows.length === 0) return res.status(404).json({ message: 'Enquiry not found' })
-    const enquiry = rows[0]
+    const ref = enquiriesRef().doc(req.params.id)
+    const snap = await ref.get()
+    if (!snap.exists) return res.status(404).json({ message: 'Enquiry not found' })
+    const enquiry = snap.data()
 
     // Send first. If the email fails we do NOT save the reply, so the admin can simply try again.
     try {
       await sendReplyMail({
         name: enquiry.name,
         email: enquiry.email,
-        product_title: enquiry.product_title,
+        product_title: enquiry.productTitle,
         original: enquiry.message,
         reply,
       })
     } catch (mailErr) {
-      console.error(`Reply to enquiry #${enquiry.id} failed:`, mailErr.message)
+      console.error(`Reply to enquiry ${req.params.id} failed:`, mailErr.message)
       return res.status(502).json({ message: 'The email could not be sent. Please try again.' })
     }
 
-    await pool.query('INSERT INTO enquiry_replies (enquiry_id, message) VALUES (?, ?)', [enquiry.id, reply])
-    await pool.query("UPDATE enquiries SET status = 'contacted' WHERE id = ? AND status = 'new'", [enquiry.id])
+    // The reply, the reply count and the status change are saved together
+    const batch = db.batch()
+    batch.set(ref.collection('replies').doc(), { message: reply, createdAt: FieldValue.serverTimestamp() })
+    const changes = { replyCount: FieldValue.increment(1) }
+    if (enquiry.status === 'new') changes.status = 'contacted'
+    batch.update(ref, changes)
+    await batch.commit()
 
     res.status(201).json({ message: 'Reply sent' })
   } catch (err) {
