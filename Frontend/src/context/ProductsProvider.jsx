@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from "react"
-import api from "../api/client"
+import { collection, query, where, onSnapshot } from "firebase/firestore"
+import { db } from "../firebase"
 
 const productsContext = createContext({ products: [], loading: true, error: false })
 
@@ -9,18 +10,36 @@ export default function ProductsProvider({ children }) {
   const [error, setError] = useState(false)
 
   useEffect(() => {
-    const getProducts = async () => {
-      try {
-        const res = await api.get('/products')
-        setProducts(res.data)
-      } catch (err) {
-        console.error('Could not load products:', err)
+    // Live list: when a product is added, hidden or edited, the site updates without a reload
+    const q = query(collection(db, "products"), where("isActive", "==", true))
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs
+          .map((d) => {
+            const p = d.data()
+            return {
+              id: d.id,
+              title: p.title,
+              short: p.short,
+              image: p.image || null,
+              sort_order: p.sortOrder || 0,
+            }
+          })
+          .sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id))
+        setProducts(list)
+        setError(false)
+        setLoading(false)
+      },
+      (err) => {
+        console.error("Could not load products:", err)
         setError(true)
-      } finally {
         setLoading(false)
       }
-    }
-    getProducts()
+    )
+
+    return () => unsubscribe()
   }, [])
 
   return (
