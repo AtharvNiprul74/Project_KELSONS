@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom'
 import company from '../data/company'
 import { useProducts } from '../context/ProductsProvider'
+
+// The footer lists only the first few products, so the footer keeps a fixed height as products are added
+const FOOTER_PRODUCT_LIMIT = 6
 import { logo } from '../data/images'
 
 function Footer() {
@@ -34,9 +37,12 @@ function Footer() {
           <div className="footer-col">
             <h6 className="footer-title">Products</h6>
             <ul className="footer-list">
-              {products.map((p) => (
-                <li key={p.id}><Link to={'/product/' + p.id}>{p.title}</Link></li>
+              {products.slice(0, FOOTER_PRODUCT_LIMIT).map((p) => (
+                <li key={p.id}><Link to={'/product/' + p.id} onClick={scrollTo(0, 0)}>{p.title}</Link></li>
               ))}
+              {products.length > FOOTER_PRODUCT_LIMIT && (
+                <li><a href="/#products">View all products →</a></li>
+              )}
             </ul>
           </div>
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import company from '../data/company'
 import { useProducts } from '../context/ProductsProvider'
@@ -8,6 +8,18 @@ function Header() {
   const { products } = useProducts()
   const [menuOpen, setMenuOpen] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
+  const dropdownRef = useRef(null)
+
+  // close the Products menu when the user clicks anywhere outside it
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setDropdownOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
 
   const closeAll = () => {
     setMenuOpen(false)
@@ -43,7 +55,7 @@ function Header() {
               <li className="nav-item">
                 <a className="nav-link" href="/#about" onClick={closeAll}>About</a>
               </li>
-              <li className="nav-item dropdown">
+              <li ref={dropdownRef} className={'nav-item dropdown' + (dropdownOpen ? ' is-open' : '')}>
                 <button className="nav-link dropdown-toggle nav-btn" onClick={() => setDropdownOpen(!dropdownOpen)}>
                   Products
                 </button>
