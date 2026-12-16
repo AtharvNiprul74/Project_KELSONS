@@ -1,7 +1,9 @@
+import BrandLoader from '../Components/BrandLoader'
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import api from '../api/client'
 import ProductImage from '../Components/ProductImage'
+import { DetailSkeleton } from '../Components/Placeholders'
 
 function ProductDetail() {
   const { id } = useParams()
@@ -31,8 +33,11 @@ function ProductDetail() {
 
   if (loading) {
     return (
-      <div className="container py-5 text-center">
-        <p>Loading...</p>
+      <div className="container py-5">
+        <div className="text-center">
+          <BrandLoader label="Loading product" />
+        </div>
+        <DetailSkeleton />
       </div>
     )
   }

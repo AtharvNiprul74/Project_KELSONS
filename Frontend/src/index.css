@@ -95,7 +95,7 @@ img {
   transition: transform .25s ease;
 }
 
-.main-nav .dropdown.is-open>.dropdown-toggle::after {
+.main-nav .dropdown.is-open > .dropdown-toggle::after {
   transform: rotate(180deg);
 }
 
@@ -153,7 +153,6 @@ img {
     opacity: 0;
     transform: scale(1.03);
   }
-
   to {
     opacity: 1;
     transform: scale(1);
@@ -845,7 +844,7 @@ img {
 }
 
 /* pipe between the bottom links */
-.footer-bottom-links li+li::before {
+.footer-bottom-links li + li::before {
   content: '|';
   margin: 0 12px;
   color: rgba(141, 155, 184, .5);
@@ -947,4 +946,130 @@ img {
   .detail-media img {
     height: 260px;
   }
+}
+
+
+/* ---------- Loaders ---------- */
+.brand-loader { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 0; }
+
+.bl-text { font-size: .88rem; color: var(--muted); letter-spacing: .4px; }
+.bl-text::after {
+  content: '...';
+  display: inline-block;
+  width: 1.2em;
+  overflow: hidden;
+  vertical-align: bottom;
+  text-align: left;
+  animation: blDots 1.4s steps(4, end) infinite;
+}
+@keyframes blDots { from { width: 0; } to { width: 1.2em; } }
+
+/* conveyor: boxes move along a belt */
+.bl-conveyor { position: relative; width: 150px; height: 40px; }
+.bl-belt { position: absolute; left: 0; right: 0; bottom: 8px; height: 4px; border-radius: 2px; background: var(--navy); }
+.bl-box {
+  position: absolute; left: 0; bottom: 12px; width: 20px; height: 20px; border-radius: 3px;
+  background: var(--accent);
+  animation: blMove 2.4s linear infinite;
+}
+.bl-box-2 { animation-delay: -.8s; }
+.bl-box-3 { animation-delay: -1.6s; }
+@keyframes blMove {
+  0% { transform: translateX(-28px); opacity: 0; }
+  12%, 85% { opacity: 1; }
+  100% { transform: translateX(160px); opacity: 0; }
+}
+
+/* gears: two simple outline gears turning in opposite directions */
+.bl-gears { position: relative; width: 60px; height: 40px; }
+.bl-gear { position: absolute; top: 0; }
+.bl-gear-a { left: 0; top: 0; animation: blSpin 2.4s linear infinite; }
+.bl-gear-b { left: 40px; top: 12px; animation: blSpinRev 2.4s linear infinite; }
+@keyframes blSpin { to { transform: rotate(360deg); } }
+@keyframes blSpinRev { to { transform: rotate(-360deg); } }
+
+/* checklist: items get ticked one after another */
+.bl-checklist {
+  width: 70px; height: 52px; padding: 8px 9px;
+  display: flex; flex-direction: column; justify-content: center; gap: 7px;
+  border: 2px solid var(--navy); border-radius: 6px; background: #fff;
+}
+.bl-check-row { display: flex; align-items: center; gap: 6px; }
+.bl-check-box { position: relative; width: 11px; height: 11px; flex: 0 0 11px; border: 2px solid var(--navy); border-radius: 2px; }
+.bl-tick {
+  position: absolute; left: 2px; top: -5px; width: 4px; height: 8px;
+  border-right: 2.5px solid var(--accent); border-bottom: 2.5px solid var(--accent);
+  transform: rotate(45deg); opacity: 0;
+  animation: blTick 2.4s ease-in-out infinite;
+}
+.bl-tick-1 { animation-delay: .8s; }
+.bl-tick-2 { animation-delay: 1.6s; }
+.bl-check-line { flex: 1; height: 4px; border-radius: 2px; background: #c9d1de; }
+@keyframes blTick { 0%, 10% { opacity: 0; } 20%, 70% { opacity: 1; } 85%, 100% { opacity: 0; } }
+
+/* envelope: flap opens, letter slides up and down */
+.bl-envelope { position: relative; width: 56px; height: 40px; }
+.bl-env-body { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: var(--navy); border-radius: 3px; }
+.bl-env-flap {
+  position: absolute; left: 0; right: 0; top: 0; height: 22px;
+  background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform-origin: top;
+  animation: blFlap 2s ease-in-out infinite;
+}
+.bl-letter-paper {
+  position: absolute; left: 8px; right: 8px; bottom: 6px; height: 22px;
+  background: #fff; border-radius: 2px; box-shadow: 0 1px 2px rgba(0,0,0,.15);
+  animation: blLetter 2s ease-in-out infinite;
+}
+@keyframes blFlap { 0%, 100% { transform: scaleY(1); } 45%, 55% { transform: scaleY(-.2); } }
+@keyframes blLetter { 0%, 100% { transform: translateY(6px); } 45%, 55% { transform: translateY(-8px); } }
+
+/* ---------- Shimmer placeholders ---------- */
+.skel {
+  background: linear-gradient(90deg, #eef1f6 25%, #f8f9fc 50%, #eef1f6 75%);
+  background-size: 200% 100%;
+  animation: blShimmer 1.4s ease-in-out infinite;
+  border-radius: 6px;
+}
+
+@keyframes blShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+.pcard-skeleton::before { display: none; }
+.pcard-skeleton:hover { transform: none; box-shadow: 0 10px 28px rgba(15, 31, 61, .10); }
+.pcard-skeleton .pcard-media { background: none; }
+.skel-line { height: 12px; margin-bottom: 10px; width: 100%; }
+.skel-line.w70 { width: 70%; height: 16px; }
+.skel-line.w40 { width: 40%; }
+.skel-btn { width: 110px; height: 34px; border-radius: 50px; margin-top: 6px; }
+
+/* ---------- Photo fade-in ---------- */
+.img-loading { opacity: 0; }
+.img-loaded { opacity: 1; transition: opacity .5s ease, transform .4s ease; }
+
+/* ---------- Placeholders ---------- */
+.skel-photo { width: 100%; height: 260px; border-radius: 12px; }
+.skel-heading { height: 22px; margin-bottom: 18px; }
+.skel-bullet { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.skel-bullet .skel-line { flex: 1; margin: 0; }
+.skel-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); opacity: .5; flex: 0 0 8px; }
+.skel-line.w90 { width: 90%; }
+.skel-line.w60 { width: 60%; }
+.skel-table { margin-top: 14px; border: 1px solid #e3e8f0; border-radius: 10px; overflow: hidden; }
+.skel-table-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #eef1f6; }
+.skel-table-row:last-child { border-bottom: 0; }
+.skel-table-row .skel { height: 12px; margin: 0; }
+
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 28px 16px; margin-bottom: 16px;
+  border: 1.5px dashed #c9d1de; border-radius: 12px;
+  color: var(--muted); text-align: center; background: #fafbfd;
+}
+.empty-state svg { color: var(--accent); opacity: .85; }
+.empty-state strong { color: var(--navy); font-size: .95rem; }
+.empty-state span { font-size: .85rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bl-box, .bl-gear, .bl-tick, .bl-env-flap, .bl-letter-paper, .bl-text::after, .skel { animation: none; }
 }

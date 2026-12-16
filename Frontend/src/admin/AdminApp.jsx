@@ -1,3 +1,4 @@
+import BrandLoader from '../Components/BrandLoader'
 import { useEffect, useState } from 'react'
 import { Routes, Route, Link, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from '../context/AuthProvider'
@@ -94,7 +95,7 @@ function Gate() {
   }, [])
 
   if (loading) {
-    return <Centered><p className="text-muted">Loading...</p></Centered>
+    return <Centered><BrandLoader variant="gear" label="Checking login" /></Centered>
   }
   if (!user) return <Login />
 

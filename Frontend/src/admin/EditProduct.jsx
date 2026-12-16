@@ -1,3 +1,4 @@
+import BrandLoader from '../Components/BrandLoader'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import adminApi, { errorText } from '../api/adminClient'
@@ -53,7 +54,7 @@ function EditProduct() {
     return (
       <>
         {header}
-        <p className="text-muted">Loading...</p>
+        <BrandLoader variant="gear" label="Loading product" />
       </>
     )
   }

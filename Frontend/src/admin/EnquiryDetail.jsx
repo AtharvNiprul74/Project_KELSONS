@@ -1,3 +1,4 @@
+import BrandLoader from '../Components/BrandLoader'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import adminApi, { errorText } from '../api/adminClient'
@@ -67,7 +68,7 @@ function EnquiryDetail() {
     setSending(false)
   }
 
-  if (loading) return <p className="text-muted">Loading...</p>
+  if (loading) return <BrandLoader variant="checklist" label="Loading enquiry" />
 
   if (loadError) {
     return (

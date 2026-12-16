@@ -1,3 +1,4 @@
+import BrandLoader from '../Components/BrandLoader'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import adminApi, { errorText } from '../api/adminClient'
@@ -49,7 +50,7 @@ function EnquiryList() {
       {error && <div className="alert alert-danger">{error}</div>}
 
       {loading ? (
-        <p className="text-muted">Loading enquiries...</p>
+        <BrandLoader variant="checklist" label="Loading enquiries" />
       ) : (
         <div className="admin-card">
           <div className="table-responsive">

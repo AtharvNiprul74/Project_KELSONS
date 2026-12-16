@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { errorText } from '../api/adminClient'
+import { EmptyState } from '../Components/Placeholders'
 
 // A new spec table with two columns and one row
 function emptyTable() {
@@ -180,7 +181,9 @@ function ProductForm({ initial, onSave }) {
       <div className="admin-card p-4 mb-4">
         <p className="admin-card-title">Spec tables</p>
 
-        {form.tables.length === 0 && <p className="admin-help mb-3">No tables yet.</p>}
+        {form.tables.length === 0 && (
+          <EmptyState kind="table" title="No spec tables yet" text="Add a table to show specs such as sizes, capacities or models." />
+        )}
 
         {form.tables.map((table, t) => (
           <div className="admin-table-block" key={t}>

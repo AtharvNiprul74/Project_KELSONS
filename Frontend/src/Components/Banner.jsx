@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { banners } from '../data/images'
 import company from '../data/company'
 
-// How long each banner stays on screen before moving to the next one (milliseconds)
-const AUTO_SLIDE_DELAY = 5000
+const AUTO_SLIDE_DELAY = 4000
 
 function Banner() {
   const [index, setIndex] = useState(0)
@@ -12,8 +11,6 @@ function Banner() {
   const prev = () => setIndex(index === 0 ? last : index - 1)
   const next = () => setIndex(index === last ? 0 : index + 1)
 
-  // Move to the next banner automatically. The timer restarts every time the
-  // banner changes, so a manual click also gives the new banner a full delay.
   useEffect(() => {
     if (banners.length < 2) return
     const timer = setTimeout(() => {
