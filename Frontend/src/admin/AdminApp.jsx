@@ -9,6 +9,8 @@ import AddProduct from './AddProduct'
 import EditProduct from './EditProduct'
 import EnquiryList from './EnquiryList'
 import EnquiryDetail from './EnquiryDetail'
+import Overview from './Overview'
+import HomeEditor from './HomeEditor'
 import './admin.css'
 
 function Centered({ children }) {
@@ -21,37 +23,43 @@ function Centered({ children }) {
 
 function Dashboard() {
   const { user, logout } = useAuth()
-  const location = useLocation()
-  const onEnquiries = location.pathname.startsWith('/admin/enquiries')
+  const { pathname } = useLocation()
+  const onOverview = pathname === '/admin' || pathname === '/admin/'
+  const onProducts = pathname.startsWith('/admin/products') && !pathname.endsWith('/new')
+  const onNew = pathname.endsWith('/products/new')
+  const onEnquiries = pathname.startsWith('/admin/enquiries')
 
   return (
-    <div className="admin-shell">
-      <header className="admin-nav">
-        <div className="admin-nav-inner">
-          <Link to="/admin" className="admin-brand">
-            KELSONS <span>Admin</span>
-          </Link>
+    <div className="admin-layout">
+      <aside className="admin-sidebar">
+        <Link to="/admin" className="admin-brand">
+          KELSONS <span>Admin</span>
+        </Link>
 
-          <nav className="admin-tabs">
-            <Link to="/admin" className={'admin-tab' + (onEnquiries ? '' : ' active')}>Products</Link>
-            <Link to="/admin/enquiries" className={'admin-tab' + (onEnquiries ? ' active' : '')}>Enquiries</Link>
-          </nav>
+        <nav className="side-nav">
+          <Link to="/admin" className={onOverview ? 'active' : ''}>Overview</Link>
+          <Link to="/admin/products" className={onProducts ? 'active' : ''}>Products</Link>
+          <Link to="/admin/products/new" className={onNew ? 'active' : ''}>Add product</Link>
+          <Link to="/admin/enquiries" className={onEnquiries ? 'active' : ''}>Enquiries</Link>
+          <Link to="/admin/home" className={pathname.startsWith('/admin/home') ? 'active' : ''}>Home page</Link>
+        </nav>
 
-          <div className="admin-nav-right">
-            <Link to="/" target="_blank" className="admin-link">View site</Link>
-            <span className="admin-user">{user.email}</span>
-            <button className="admin-btn-ghost" onClick={logout}>Logout</button>
-          </div>
+        <div className="side-foot">
+          <Link to="/" target="_blank" className="side-link">View website ↗</Link>
+          <div className="side-user">{user.email}</div>
+          <button className="side-logout" onClick={logout}>Logout</button>
         </div>
-      </header>
+      </aside>
 
-      <main className="container py-4 admin-main">
+      <main className="admin-content">
         <Routes>
-          <Route index element={<ProductList />} />
+          <Route index element={<Overview />} />
+          <Route path="products" element={<ProductList />} />
           <Route path="products/new" element={<AddProduct />} />
           <Route path="products/:id/edit" element={<EditProduct />} />
           <Route path="enquiries" element={<EnquiryList />} />
           <Route path="enquiries/:id" element={<EnquiryDetail />} />
+          <Route path="home" element={<HomeEditor />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </main>

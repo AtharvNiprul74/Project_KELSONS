@@ -1,11 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import company from '../data/company'
-import { useProducts } from '../context/ProductsProvider'
+import categories from '../data/categories'
 import { logo } from '../data/images'
 
 function Header() {
-  const { products } = useProducts()
   const [menuOpen, setMenuOpen] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef(null)
@@ -60,14 +59,23 @@ function Header() {
                   Products
                 </button>
                 <ul className={'dropdown-menu' + (dropdownOpen ? ' show' : '')}>
-                  {products.map((p) => (
-                    <li key={p.id}>
-                      <Link className="dropdown-item" to={'/product/' + p.id} onClick={closeAll}>
-                        {p.title}
+                  <li>
+                    <Link className="dropdown-item fw-semibold" to="/products" onClick={closeAll}>All products</Link>
+                  </li>
+                  {categories.map((c) => (
+                    <li key={c.id}>
+                      <Link className="dropdown-item" to={'/products?cat=' + c.id} onClick={closeAll}>
+                        {c.name}
                       </Link>
                     </li>
                   ))}
                 </ul>
+              </li>
+              <li className="nav-item">
+                <Link className="nav-link" to="/clients" onClick={closeAll}>Clients</Link>
+              </li>
+              <li className="nav-item">
+                <Link className="nav-link" to="/locations" onClick={closeAll}>Locations</Link>
               </li>
               <li className="nav-item">
                 <a className="nav-link" href="/#contact" onClick={closeAll}>Contact</a>

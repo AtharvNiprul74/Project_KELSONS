@@ -98,9 +98,6 @@ function ProductList() {
                     <td>
                       <div className="admin-title">{p.title}</div>
                       <div className="admin-meta">{p.short}</div>
-                      <div className="admin-meta mt-1">
-                        ID <code>{p.id}</code> &nbsp;•&nbsp; Order {p.sort_order}
-                      </div>
                     </td>
                     <td className="text-center">
                       <div className="form-check form-switch d-inline-block mb-0">

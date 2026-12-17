@@ -29,13 +29,13 @@ function EditProduct() {
 
   const saveChanges = async (formData) => {
     await adminApi.put('/products/' + id, formData)
-    navigate('/admin', { state: { notice: '"' + formData.get('title').trim() + '" saved.' } })
+    navigate('/admin/products', { state: { notice: '"' + formData.get('title').trim() + '" saved.' } })
   }
 
   const header = (
     <div className="admin-page-head">
       <div>
-        <Link to="/admin" className="admin-back">&larr; All products</Link>
+        <Link to="/admin/products" className="admin-back">&larr; All products</Link>
         <h3 className="mt-2">Edit product</h3>
       </div>
     </div>
@@ -63,6 +63,7 @@ function EditProduct() {
   const initial = {
     title: product.title,
     short: product.short,
+    category: product.category || '',
     imageUrl: product.image || '',
     isActive: product.is_active,
     points: product.description.length > 0 ? product.description : [''],

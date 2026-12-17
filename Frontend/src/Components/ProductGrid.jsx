@@ -18,8 +18,9 @@ function SkeletonCard() {
 
 // Shows every active product as a vertical card, laid out in a horizontal row.
 // The grid wraps onto new rows as more products are added.
-function ProductGrid() {
-  const { products, loading, error } = useProducts()
+function ProductGrid({ limit }) {
+  const { products: all, loading, error } = useProducts()
+  const products = limit ? all.slice(0, limit) : all
 
   if (loading) {
     return (

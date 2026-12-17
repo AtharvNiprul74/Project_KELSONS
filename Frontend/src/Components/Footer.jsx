@@ -28,7 +28,9 @@ function Footer() {
             <ul className="footer-list">
               <li><Link to="/">Home</Link></li>
               <li><a href="/#about">About</a></li>
-              <li><a href="/#products">Products</a></li>
+              <li><Link to="/products">Products</Link></li>
+              <li><Link to="/clients">Clients</Link></li>
+              <li><Link to="/locations">Locations</Link></li>
               <li><a href="/#contact">Contact</a></li>
               <li><Link to="/enquiry">Enquiry</Link></li>
             </ul>
@@ -38,7 +40,7 @@ function Footer() {
             <h6 className="footer-title">Products</h6>
             <ul className="footer-list">
               {products.slice(0, FOOTER_PRODUCT_LIMIT).map((p) => (
-                <li key={p.id}><Link to={'/product/' + p.id} onClick={scrollTo(0, 0)}>{p.title}</Link></li>
+                <li key={p.id}><Link to={'/product/' + p.id}>{p.title}</Link></li>
               ))}
               {products.length > FOOTER_PRODUCT_LIMIT && (
                 <li><a href="/#products">View all products →</a></li>

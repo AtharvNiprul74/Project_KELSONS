@@ -10,6 +10,7 @@ export default function ProductsProvider({ children }) {
   const [error, setError] = useState(false)
 
   useEffect(() => {
+    // Live list: when a product is added, hidden or edited, the site updates without a reload
     const q = query(collection(db, "products"), where("isActive", "==", true))
 
     const unsubscribe = onSnapshot(
@@ -23,6 +24,7 @@ export default function ProductsProvider({ children }) {
               title: p.title,
               short: p.short,
               image: p.image || null,
+              category: p.category || null,
               sort_order: p.sortOrder || 0,
             }
           })

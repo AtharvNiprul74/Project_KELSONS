@@ -5,6 +5,7 @@ import ProductForm from './ProductForm'
 const blankProduct = {
   title: '',
   short: '',
+  category: '',
   imageUrl: '',
   isActive: true,
   points: [''],
@@ -17,14 +18,14 @@ function AddProduct() {
   const saveNew = async (formData) => {
     const res = await adminApi.post('/products', formData)
     const notice = '"' + formData.get('title').trim() + '" added (' + res.data.id + ').'
-    navigate('/admin', { state: { notice: notice } })
+    navigate('/admin/products', { state: { notice: notice } })
   }
 
   return (
     <>
       <div className="admin-page-head">
         <div>
-          <Link to="/admin" className="admin-back">&larr; All products</Link>
+          <Link to="/admin/products" className="admin-back">&larr; All products</Link>
           <h3 className="mt-2">Add product</h3>
         </div>
       </div>

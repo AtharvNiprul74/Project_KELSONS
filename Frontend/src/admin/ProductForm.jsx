@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { errorText } from '../api/adminClient'
 import { EmptyState } from '../Components/Placeholders'
+import categories from '../data/categories'
 
 // A new spec table with two columns and one row
 function emptyTable() {
@@ -92,10 +93,16 @@ function ProductForm({ initial, onSave }) {
       return
     }
 
+    if (!form.category) {
+      setError('Please choose a category.')
+      return
+    }
+
     // the image file and the lists are sent together, so the data goes as a form
     const formData = new FormData()
     formData.append('title', form.title)
     formData.append('short', form.short)
+    formData.append('category', form.category)
     formData.append('description', JSON.stringify(form.points))
     formData.append('tables', JSON.stringify(form.tables))
     formData.append('is_active', form.isActive ? 'true' : 'false')
@@ -126,6 +133,21 @@ function ProductForm({ initial, onSave }) {
             maxLength={200}
             onChange={(e) => setField('title', e.target.value)}
           />
+        </div>
+
+        <div className="admin-field">
+          <label className="admin-label">Category *</label>
+          <select
+            className="admin-input"
+            value={form.category}
+            onChange={(e) => setField('category', e.target.value)}
+          >
+            <option value="">Choose a category</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+          <div className="admin-help">Decides where the product appears on the Products page.</div>
         </div>
 
         <div className="admin-field">
@@ -253,7 +275,7 @@ function ProductForm({ initial, onSave }) {
 
       {/* Save */}
       <div className="admin-form-actions">
-        <Link to="/admin" className="admin-back">Cancel</Link>
+        <Link to="/admin/products" className="admin-back">Cancel</Link>
         <button type="submit" className="admin-btn" disabled={saving}>
           {saving ? 'Saving...' : 'Save product'}
         </button>
