@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { productsRef, productSummary, productDetail } from '../database/store.js'
+import { readDetails } from '../database/productDetails.js'
 
 const router = Router()
 
@@ -23,7 +24,8 @@ router.get('/:id', async (req, res, next) => {
     if (!snap.exists || snap.data().isActive !== true) {
       return res.status(404).json({ message: 'Product not found' })
     }
-    res.json(productDetail(snap.id, snap.data()))
+    const details = await readDetails(snap.ref)
+    res.json(productDetail(snap.id, snap.data(), details))
   } catch (err) {
     next(err)
   }

@@ -10,6 +10,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Bullets, spec tables and table rows live in sub-collections of a product.
+    // Nobody can read or write them from the browser; the backend serves them.
+    match /products/{productId}/{rest=**} {
+      allow read, write: if false;
+    }
+
     // Enquiries, replies and counters: only the backend (Firebase Admin) can touch them.
     match /{document=**} {
       allow read, write: if false;

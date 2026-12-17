@@ -15,23 +15,19 @@ export function productSummary(id, data) {
     id,
     title: data.title,
     short: data.short,
+    category: data.category || null,
     image: data.image || null,
     sort_order: data.sortOrder || 0,
     is_active: data.isActive === true,
   }
 }
 
-// Full product data (bullets and spec tables)
-export function productDetail(id, data) {
+// Full product data: the summary plus the bullets and spec tables read from sub-collections
+export function productDetail(id, data, details) {
   return {
     ...productSummary(id, data),
-    description: data.description || [],
-    tables: (data.tables || []).map((t) => ({
-      title: t.title,
-      note: t.note || '',
-      headers: t.headers || [],
-      rows: JSON.parse(t.rowsJson || '[]'), // rows are stored as text, see admin routes
-    })),
+    description: details.description,
+    tables: details.tables,
   }
 }
 

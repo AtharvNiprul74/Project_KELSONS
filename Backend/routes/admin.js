@@ -4,9 +4,13 @@ import { sendReplyMail } from '../utils/mailer.js'
 import { uploadImage, looksLikeImage, uploadProductImage, deleteProductImage } from '../utils/upload.js'
 import { db, FieldValue } from '../database/firestore.js'
 import { productsRef, enquiriesRef, productSummary, productDetail, enquirySummary, toIso } from '../database/store.js'
+import { CATEGORY_IDS } from '../utils/categories.js'
+import { readSiteForm } from '../utils/siteContent.js'
+import { replaceDetails, deleteDetails, readDetails } from '../database/productDetails.js'
 
 const router = Router()
 
+// trim a text value (anything that is not text becomes empty)
 const clean = (value) => (typeof value === 'string' ? value.trim() : '')
 
 // Everything below needs the admin login
@@ -101,7 +105,9 @@ function parseSpecTables(text) {
 function readProductForm(body, file) {
   const title = clean(body.title)
   const short = clean(body.short)
+  const category = clean(body.category)
   if (title === '' || title.length > 200) return { error: 'Title is required (max 200 characters).' }
+  if (!CATEGORY_IDS.includes(category)) return { error: 'Please choose a category.' }
   if (short === '' || short.length > 300) return { error: 'Short text is required (max 300 characters).' }
   if (file && !looksLikeImage(file.buffer)) return { error: 'That file is not a valid JPG, PNG or WEBP image.' }
 
@@ -115,44 +121,62 @@ function readProductForm(body, file) {
   if (tables.error) return { error: tables.error }
 
   return {
-    data: { title, short, points, tables: tables.data, isActive: body.is_active === 'true' },
+    data: { title, short, category, points, tables: tables.data, isActive: body.is_active === 'true' },
   }
 }
 
-// Builds the document saved in Firestore. Each table's rows are stored as text,
-// because Firestore does not allow a list inside a list.
-function productDocument(form, imageUrl, imagePublicId, sortOrder) {
+// The product document holds only the summary the public list may read.
+// Bullets and tables are saved separately (see database/productDetails.js).
+function summaryDocument(form, imageUrl, imagePublicId, sortOrder) {
   return {
     title: form.title,
     short: form.short,
+    category: form.category,
     image: imageUrl,
     imagePublicId,
     sortOrder,
     isActive: form.isActive,
-    description: form.points,
-    tables: form.tables.map((t) => ({
-      title: t.title,
-      note: t.note,
-      headers: t.headers,
-      rowsJson: JSON.stringify(t.rows),
-    })),
     updatedAt: FieldValue.serverTimestamp(),
   }
 }
+
+// Next position in the list, changed in a transaction so two saves never get the same number
+async function nextSortOrder() {
+  const counterRef = db.collection('meta').doc('counters')
+  return db.runTransaction(async (t) => {
+    const snap = await t.get(counterRef)
+    const next = ((snap.exists && snap.data().lastSortOrder) || 0) + 1
+    t.set(counterRef, { lastSortOrder: next }, { merge: true })
+    return next
+  })
+}
+
+// PUT /api/admin/site  -> saves the home page content (About, clients, contact, regions)
+router.put('/site', async (req, res, next) => {
+  try {
+    const form = readSiteForm(req.body)
+    if (form.error) return res.status(400).json({ message: form.error })
+    await db.collection('site').doc('content').set({ ...form.data, updatedAt: FieldValue.serverTimestamp() })
+    res.json({ ok: true })
+  } catch (err) {
+    next(err)
+  }
+})
 
 // GET /api/admin/products/:id  -> one product with its bullets and tables (hidden ones too)
 router.get('/products/:id', async (req, res, next) => {
   try {
     const snap = await productsRef().doc(req.params.id).get()
     if (!snap.exists) return res.status(404).json({ message: 'Product not found' })
-    res.json(productDetail(snap.id, snap.data()))
+    const details = await readDetails(snap.ref)
+    res.json(productDetail(snap.id, snap.data(), details))
   } catch (err) {
     next(err)
   }
 })
 
-// POST /api/admin/products  -> add a product
-// The browser sends a form (multipart): title, short, description (list as JSON),
+// POST /api/admin/products  -> add a product. Firestore gives it a random id.
+// The browser sends a form (multipart): title, short, category, description (list as JSON),
 // tables (list as JSON), is_active, image (file, optional)
 router.post('/products', uploadImage, async (req, res, next) => {
   const check = readProductForm(req.body, req.file)
@@ -160,29 +184,22 @@ router.post('/products', uploadImage, async (req, res, next) => {
   const form = check.data
 
   let cloudImage = null
+  let ref = null
   try {
     if (req.file) cloudImage = await uploadProductImage(req.file.buffer)
+    const sortOrder = await nextSortOrder()
 
-    // The counters document gives the next id (product-5, product-6 ...) and the next sort position.
-    // Both are changed in one transaction, so two admins adding at once never get the same id.
-    const counterRef = db.collection('meta').doc('counters')
-    const id = await db.runTransaction(async (t) => {
-      const counters = await t.get(counterRef)
-      const c = counters.exists ? counters.data() : {}
-      const number = (c.productNumber || 0) + 1
-      const sortOrder = (c.lastSortOrder || 0) + 1
-
-      t.set(counterRef, { productNumber: number, lastSortOrder: sortOrder }, { merge: true })
-      t.create(productsRef().doc('product-' + number), {
-        ...productDocument(form, cloudImage ? cloudImage.url : null, cloudImage ? cloudImage.publicId : null, sortOrder),
-        createdAt: FieldValue.serverTimestamp(),
-      })
-      return 'product-' + number
+    ref = productsRef().doc() // random id, e.g. 9fK2xQ7mZp1RtA0bLw3c
+    await ref.create({
+      ...summaryDocument(form, cloudImage ? cloudImage.url : null, cloudImage ? cloudImage.publicId : null, sortOrder),
+      createdAt: FieldValue.serverTimestamp(),
     })
+    await replaceDetails(ref, form)
 
-    res.status(201).json({ id, image: cloudImage ? cloudImage.url : null })
+    res.status(201).json({ id: ref.id, image: cloudImage ? cloudImage.url : null })
   } catch (err) {
-    // saving failed: remove the image that was just uploaded
+    // saving failed: remove what was just written
+    if (ref) await ref.delete().catch(() => {})
     await deleteProductImage(cloudImage && cloudImage.publicId)
     next(err)
   }
@@ -206,8 +223,8 @@ router.put('/products/:id', uploadImage, async (req, res, next) => {
     const imageUrl = cloudImage ? cloudImage.url : old.image || null
     const imagePublicId = cloudImage ? cloudImage.publicId : old.imagePublicId || null
 
-    // one write: the bullets and tables are replaced together with the rest of the product
-    await ref.update(productDocument(form, imageUrl, imagePublicId, old.sortOrder))
+    await ref.update(summaryDocument(form, imageUrl, imagePublicId, old.sortOrder))
+    await replaceDetails(ref, form)
 
     // the old image is no longer used
     if (cloudImage && old.imagePublicId) await deleteProductImage(old.imagePublicId)
@@ -218,7 +235,7 @@ router.put('/products/:id', uploadImage, async (req, res, next) => {
   }
 })
 
-// DELETE /api/admin/products/:id  -> remove a product and its image.
+// DELETE /api/admin/products/:id  -> remove a product, its bullets, tables and image.
 // Old enquiries keep the product name they were saved with.
 router.delete('/products/:id', async (req, res, next) => {
   try {
@@ -226,6 +243,7 @@ router.delete('/products/:id', async (req, res, next) => {
     const snap = await ref.get()
     if (!snap.exists) return res.status(404).json({ message: 'Product not found' })
 
+    await deleteDetails(ref)
     await ref.delete()
     await deleteProductImage(snap.data().imagePublicId)
 
